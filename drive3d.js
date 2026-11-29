@@ -38,7 +38,7 @@
         st.sources.sat={type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:19,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'};
         st.layers.unshift({id:'d3-sat',type:'raster',source:'sat',paint:{'raster-saturation':0.05,'raster-contrast':0.05,'raster-fade-duration':0}});
         st.layers.unshift({id:'d3-bg',type:'background',paint:{'background-color':'#34462c'}});
-        if(!LOW){ st.sources.dem={type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],encoding:'terrarium',tileSize:256,maxzoom:13}; st.terrain={source:'dem',exaggeration:1.15} } }
+        if(!LOW&&navigator.onLine!==false){ st.sources.dem={type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],encoding:'terrarium',tileSize:256,maxzoom:13}; st.terrain={source:'dem',exaggeration:1.15} } }
       st.sources.rt={type:'geojson',data:route()};
       st.layers.push({id:'d3-bld',type:'fill-extrusion',source:'openmaptiles','source-layer':'building',minzoom:LOW?15:14,filter:['!=',['get','hide_3d'],true],
         paint:{'fill-extrusion-color':D?['interpolate',['linear'],['coalesce',['get','render_height'],6],0,'#b9b3a8',40,'#a8b0ba']:['case',['==',['%',['round',['coalesce',['get','render_height'],6]],7],0],'#2f6a5a',['>',['coalesce',['get','render_height'],0],14],'#24333b','#1b262c'],'fill-extrusion-height':['coalesce',['get','render_height'],6],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':0.95}});

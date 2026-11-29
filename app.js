@@ -142,12 +142,15 @@ var map = L.map('map',{zoomControl:false,attributionControl:true,maxZoom:19,minZ
   // instant first picture: one very zoomed-out satellite layer (about 2 downloads for the whole screen) sits under the sharp map,
   // so there is never a blank screen while the detail loads on weak signal. Older phones use it instead of a stand-in per piece.
   var PREV=L.tileLayer(ESRI+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{tileSize:1024,zoomOffset:-2,minZoom:4,maxZoom:19,maxNativeZoom:17,zIndex:0,keepBuffer:0,updateWhenZooming:false,className:'awpre',attribution:''});
+  // backup picture: a very zoomed-out satellite photo (one download about every 3 km) under everything when zoomed in, so driving
+  // on weak or no signal shows a blurry photo instead of a black screen. Saved along your route when you start directions.
+  var FAR=L.tileLayer(ESRI+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{minZoom:14,maxZoom:19,maxNativeZoom:13,zIndex:-1,keepBuffer:1,updateWhenZooming:false,className:'awpre',attribution:''});
   var baseLayers=[], baseKey='sat';
   function setBase(key){
     if(key!=='sat'&&key!=='fsr') key='sat'; // only Satellite and FSR are offered
     baseLayers.forEach(function(l){map.removeLayer(l)});
     baseLayers=BASES[key].layers(); if(BASES[key].sat) baseLayers.push(PREV); // last in the list (labels stay at 1 and 2), but added first so it loads first
-    if(BASES[key].sat) PREV.addTo(map); baseLayers.forEach(function(l){ if(l!==PREV) l.addTo(map) });
+    if(BASES[key].sat){ baseLayers.push(FAR); FAR.addTo(map); PREV.addTo(map) } baseLayers.forEach(function(l){ if(l!==PREV) l.addTo(map) });
     baseKey=key; if(window.__fsr){ window.__fsr.set(true); window.__fsr.mode(key==='fsr') } if(baseLayers[0]&&baseLayers[0].getContainer) baseLayers[0].getContainer().classList.add('basel');
     document.getElementById('map').classList.toggle('sat',BASES[key].sat);
     Array.prototype.forEach.call(document.querySelectorAll('.seg button'),function(b){
@@ -877,7 +880,7 @@ var map = L.map('map',{zoomControl:false,attributionControl:true,maxZoom:19,minZ
   var follow=false, wId=null, lastSave=0, gpsLost=null, locBtn=document.getElementById('locate'), lastFix=0, msgT=null;
   var NATIVE=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
   var locMsg=document.createElement('div'); locMsg.id='locmsg'; locMsg.setAttribute('role','status'); locMsg.hidden=true; document.body.appendChild(locMsg); locMsg.onclick=function(e){ var t=e.target; if(t&&t.id==='gpschk'){ gpsCheck(); return } if(t&&t.id==='gpscmp'){ rotAsk().then(function(r){ if(r==='denied') say('<b>Compass is blocked</b>Tap the icon left of the web address ▸ Permissions ▸ Motion sensors ▸ Allow.',15000); else gpsCheck() }); return } if(t&&t.id==='gpsgo'){ locMsg.hidden=true; locBtn.click(); return } if(t&&t.id==='gpsno'){ locMsg.hidden=true; return } if(t&&t.id==='gpsset'){ locMsg.hidden=true; try{ window.__native.settings() }catch(x){} return } locMsg.hidden=true };
-  var AWV=350, lastAcc=0, lastErr=null, CHK='<button type="button" id="gpschk">GPS check</button>'; window.__AWV=AWV;
+  var AWV=351, lastAcc=0, lastErr=null, CHK='<button type="button" id="gpschk">GPS check</button>'; window.__AWV=AWV;
   window.__gpsCheck=function(){ gpsCheck() };
   function gpsCheck(){ say('<b>GPS check</b>Reading GPS and compass…',5000); rotProbe(function(na,nr){ gpsCheck2(na,nr) }) }
   function gpsCheck2(na,nr){ var P=(navigator.permissions&&navigator.permissions.query)?navigator.permissions.query({name:'geolocation'}).then(function(r){ return r.state },function(){ return '' }):Promise.resolve('');
@@ -965,8 +968,9 @@ var map = L.map('map',{zoomControl:false,attributionControl:true,maxZoom:19,minZ
   function aDiff(a,b){ return ((a-b)%360+540)%360-180 }
   function compassHd(al,be,ga){ var r=Math.PI/180, x=be*r, y=ga*r, z=al*r, cY=Math.cos(y), cZ=Math.cos(z), sX=Math.sin(x), sY=Math.sin(y), sZ=Math.sin(z);
     if(Math.abs(be)<35) return (360-al)%360; var h=Math.atan2(-cZ*sY-sZ*sX*cY,-sZ*sY+cZ*sX*cY)/r; return (h+360)%360 }
-  function rotStep(){ if(!rotOn||!map.setBearing) return;
-    var t=(moving&&lastHd>=0)?lastHd:rotH; if(t==null) return;
+  var rotDrive=true; try{ rotDrive=localStorage.getItem('sky-autorot')!=='0' }catch(e){} /* map turns with you while driving, unless Auto-rotate was switched off */
+  function rotStep(){ if(!map.setBearing) return; var dv=!rotOn&&rotDrive&&follow&&moving&&lastHd>=0; if(!rotOn&&!dv) return;
+    var t=(moving&&lastHd>=0)?lastHd:(dv?null:rotH); if(t==null) return;
     var now=Date.now(); if(now<rotPause||now-rotLast<70) return; rotLast=now;
     rotSm=rotSm==null?t:(rotSm+aDiff(t,rotSm)*0.2+360)%360;
     var want=(360-rotSm)%360, cur=map.getBearing?map.getBearing():0, d=aDiff(want,cur);
@@ -988,7 +992,7 @@ var map = L.map('map',{zoomControl:false,attributionControl:true,maxZoom:19,minZ
   function rotAsk(){ try{ if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission) return DeviceOrientationEvent.requestPermission().then(function(r){ rotListen(true); return r },function(){ rotListen(true); return 'err' }) }catch(e){} rotListen(true); return Promise.resolve('granted') }
   document.addEventListener('pointerdown',function askOnce(){ document.removeEventListener('pointerdown',askOnce,true); if(rotOn&&!sens.abs&&!sens.rel) rotAsk() },true);
   function rotListen(on){ rotLis=!!on; var f=on?'addEventListener':'removeEventListener'; try{ window[f]('deviceorientationabsolute',onOri,true); window[f]('deviceorientation',onOri,true) }catch(e){} }
-  function setRot(on,quiet){ rotOn=!!on; rotBtn.setAttribute('aria-pressed',rotOn?'true':'false'); try{ localStorage.setItem('sky-autorot',rotOn?'1':'0') }catch(e){}
+  function setRot(on,quiet){ rotOn=!!on; rotDrive=rotOn; rotBtn.setAttribute('aria-pressed',rotOn?'true':'false'); try{ localStorage.setItem('sky-autorot',rotOn?'1':'0') }catch(e){}
     clearTimeout(rotChk); rotListen(false); rotSm=null; rotPause=0;
     if(rotOn){ rotGot=false;
       rotListen(true); try{ if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission) DeviceOrientationEvent.requestPermission().then(function(r){ if(r==='denied') say('Compass blocked. Allow motion &amp; orientation in Settings.',6000) },function(){}) }catch(e){}

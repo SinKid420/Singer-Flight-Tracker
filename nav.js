@@ -45,6 +45,7 @@
     'body.navon #locmsg{top:calc(env(safe-area-inset-top,0px) + 232px)}.navdest{font-size:26px;line-height:1;filter:drop-shadow(0 1px 2px #000)}';
   document.head.appendChild(css);
   function NT(){ return document.body.classList.contains('awnight') } /* night: Aurora teal route */
+  var pcss=document.createElement('style'); pcss.textContent='#awpack{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 114px);z-index:1320;padding:7px 13px;border-radius:999px;background:rgba(14,21,23,.92);border:1px solid rgba(79,240,192,.35);color:#cfeee6;font:700 12px var(--font,system-ui);white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.45);pointer-events:none}#awpack[hidden]{display:none}#awpack.ok{color:#4ff0c0}'; document.head.appendChild(pcss);
   var P=document.createElement('div'); P.id='navp'; P.hidden=true; P.setAttribute('role','region'); P.setAttribute('aria-label','Directions'); document.body.appendChild(P);
   var lineB=null, lineF=null, destM=null, dest=null, rt=null, nav=false, showList=false, busy=0, wid=null, offN=0, lastRe=0, lastPos=null;
 
@@ -75,7 +76,7 @@
   function listH(){ return '<div class="nl">'+rt.steps.map(function(s,k){ var d=(rt.steps[k+1]?rt.cum[rt.steps[k+1].i]:rt.dist)-rt.cum[s.i]; return '<div><i>'+s.ic+'</i><span>'+esc(s.tx)+'</span>'+(d>0&&s.ic!=='🏁'?'<small>'+dTxt(d)+'</small>':'')+'</div>' }).join('')+'</div>' }
   P.onclick=function(e){ var b=e.target.closest('button'); if(!b) return; var a=b.getAttribute('data-a');
     if(a==='nt'){ /* one tap: night look on or off while driving */ var sel=document.getElementById('maptheme'); if(sel){ sel.value=NT()?'day':'night'; sel.dispatchEvent(new Event('change')) } setTimeout(panel,150); return }
-    if(a==='x'||a==='end'){ stop(); if(window.__navHook) try{ window.__navHook('end',rt) }catch(e){} dest=null; rt=null; clear(); panel() }
+    if(a==='x'||a==='end'){ stop(); if(window.__navHook) try{ window.__navHook('end',rt) }catch(e){} dest=null; rt=null; unsave(); clear(); panel() }
     else if(a==='ls'){ showList=!showList; panel() }
     else if(a==='sw'){ route((rt?rt.mode:(offMode()?'off':'on'))==='off'?'on':'off') }
     else if(a==='go'){ start() } };
@@ -86,12 +87,53 @@
     if(destM) map.removeLayer(destM); destM=L.marker([dest.lat,dest.lon],{icon:L.divIcon({className:'navdest',html:'🏁',iconSize:[28,28],iconAnchor:[6,26]}),keyboard:false,interactive:false}).addTo(map);
     route(offMode()?'off':'on') }
   var seq=0;
-  function route(mode,quiet){ if(!dest) return; var id=++seq, a=from(); busy=quiet?0:1; if(!quiet){ rt=null; clear(true) } panel();
+  function route(mode,quiet){ if(!dest) return; var id=++seq, a=from(), old=quiet&&rt&&rt.pts&&rt.pts.length>1?rt:null; busy=quiet?0:1; if(!quiet){ rt=null; clear(true) } panel();
     var p=mode==='off'?offRoute(a,dest):onRoute(a,dest).catch(function(e){ var d=dest;
+      /* no signal while following a route: find the way back onto the saved route a few km ahead (works on any trip length) */
+      if(old) return rejoin(a,old).catch(function(){ return offRoute(a,d,true) });
       return offRoute(a,d,true).then(function(r){ (r.warn=r.warn||[]).unshift(navigator.onLine?'Route service not reachable · route from BC road data':'No signal · route from saved BC road data'); return r },
         function(e2){ throw new Error(navigator.onLine?((e&&e.message)||'Route service not reachable'):'No signal and no saved road data here. Save this area for offline when you have signal') }) });
-    p.then(function(r){ if(id!==seq) return; busy=0; rt=r; r.mode=mode; r.prog=0; r.next=1; r.li=0; if(window.__navHook) try{ window.__navHook('route',r) }catch(e){} draw(); if(!quiet&&!nav) map.fitBounds(lineF.getBounds(),{paddingTopLeft:[30,240],paddingBottomRight:[90,90]}); if(nav) track(lastPos); panel() },
+    if(mode==='off'&&old) p=p.catch(function(e){ return rejoin(a,old) });
+    p.then(function(r){ if(id!==seq) return; busy=0; rt=r; r.mode=mode; save(); r.prog=0; r.next=1; r.li=0; if(window.__navHook) try{ window.__navHook('route',r) }catch(e){} draw(); if(!quiet&&!nav) map.fitBounds(lineF.getBounds(),{paddingTopLeft:[30,240],paddingBottomRight:[90,90]}); if(nav) track(lastPos); panel() },
       function(err){ if(id!==seq) return; busy=0; if(quiet) return; rt=null; dest.err=err&&err.message||'No route found'; panel() }) }
+
+
+  /* ---------- Long trips with no signal ----------
+     The route you're following is kept on the phone, so it survives the app closing and works for any distance (Vancouver too).
+     Miss a turn with no signal: it finds the way back onto your route a few km ahead from saved BC road data, instead of
+     working out the whole trip again. When you start directions with signal, the map along the route is saved in the background. */
+  function rejoin(a,o){ var pts=o.pts, cum=o.cum, pr=o.prog||0, j=-1;
+    for(var i=o.li||0;i<pts.length;i++){ if(cum[i]>=pr+2500){ j=i; break } } if(j<0) j=pts.length-1;
+    var t={lat:pts[j][0],lon:pts[j][1]}; if(hav(a.lat,a.lon,t.lat,t.lon)>60000) return Promise.reject(new Error('Too far from your route'));
+    if(j===pts.length-1) return offRoute(a,dest,true);
+    return offRoute(a,t,true).then(function(r){ var n=r.pts.length, np=r.pts.concat(pts.slice(j+1)), st=r.steps.slice(0,-1);
+      st.push({i:n-1,tx:'Back on your route',ic:'↪'}); o.steps.forEach(function(s){ if(s.i>j) st.push({i:s.i-j+n-1,tx:s.tx,ic:s.ic}) });
+      var c=cumul(np), rest=o.dist-cum[j];
+      return {pts:np,cum:c,steps:st,dist:c[c.length-1],dur:r.dur+o.dur*rest/Math.max(o.dist,1),warn:['No signal · back to your route from saved BC road data'],note:r.note||o.note||'',rejoin:true} }) }
+  function r5(v){ return Math.round(v*1e5)/1e5 }
+  function save(){ try{ if(!rt||!dest) return localStorage.removeItem('aw-navsave');
+    localStorage.setItem('aw-navsave',JSON.stringify({t:Date.now(),d:dest,m:rt.mode,dist:rt.dist,dur:rt.dur,note:rt.note||'',warn:rt.warn||[],steps:rt.steps,pts:rt.pts.map(function(p){ return [r5(p[0]),r5(p[1])] })})) }catch(e){} }
+  function unsave(){ try{ localStorage.removeItem('aw-navsave') }catch(e){} }
+  function restore(){ var s=null; try{ s=JSON.parse(localStorage.getItem('aw-navsave')||'null') }catch(e){} if(!s||!s.pts||s.pts.length<2||Date.now()-s.t>36*3600e3) return;
+    dest=s.d; rt={pts:s.pts,cum:cumul(s.pts),steps:s.steps,dist:s.dist,dur:s.dur,warn:(s.warn||[]).filter(function(w){ return !/saved route/.test(w) }).concat(['Saved route · works with no signal']),note:s.note,mode:s.m,prog:0,next:1,li:0};
+    if(destM) map.removeLayer(destM); destM=L.marker([dest.lat,dest.lon],{icon:L.divIcon({className:'navdest',html:'🏁',iconSize:[28,28],iconAnchor:[6,26]}),keyboard:false,interactive:false}).addTo(map);
+    draw(); panel() }
+  /* save the map along the route while there's signal: satellite overview, night street map (3D view) and BC road data */
+  var pk={k:'',n:0,d:0};
+  function tl(la,lo,z){ var n=Math.pow(2,z), x=Math.floor((lo+180)/360*n), r=la*D2R, y=Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n); return [x,y] }
+  function along(z,step){ var o={}, out=[]; for(var i=0;i<rt.pts.length;i++){ var p=rt.pts[i]; if(i&&i<rt.pts.length-1&&rt.cum[i]-(along.l||0)<step) continue; along.l=rt.cum[i]; var t=tl(p[0],p[1],z), k=t[0]+'/'+t[1]; if(!o[k]){ o[k]=1; out.push(t) } } along.l=0; return out }
+  function pack(){ if(!rt||navigator.onLine===false) return; var cn=navigator.connection; if(cn&&cn.saveData) return;
+    var key=rt.pts.length+':'+rt.pts[0]+':'+rt.dist; if(pk.k===key) return; pk={k:key,n:0,d:0}; var me=pk, q=[];
+    var SAT='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/';
+    along(13,1500).forEach(function(t){ q.push(SAT+'13/'+t[1]+'/'+t[0]) });
+    var bb=null; rt.pts.forEach(function(p){ if(!bb) bb={w:p[1],e:p[1],s:p[0],n:p[0]}; bb.w=Math.min(bb.w,p[1]); bb.e=Math.max(bb.e,p[1]); bb.s=Math.min(bb.s,p[0]); bb.n=Math.max(bb.n,p[0]) });
+    var dra=[], seen={}; rt.pts.forEach(function(p,i){ if(i%3) return; var x=Math.floor(p[1]/0.2)*0.2, y=Math.floor(p[0]/0.2)*0.2, c={w:+x.toFixed(2),s:+y.toFixed(2),e:+(x+0.2).toFixed(2),n:+(y+0.2).toFixed(2)}, k=c.w+','+c.s; if(!seen[k]&&p[0]>48.2&&p[0]<60&&p[1]>-139.5&&p[1]<-114){ seen[k]=1; dra.push(c) } });
+    var ofm=fetch('https://tiles.openfreemap.org/planet').then(function(r){ return r.json() }).then(function(j){ var u=j&&j.tiles&&j.tiles[0]; if(!u) return; along(14,900).slice(0,900).forEach(function(t){ q.push(u.replace('{z}','14').replace('{x}',t[0]).replace('{y}',t[1])) }) }).catch(function(){});
+    ofm.then(function(){ var jobs=q.map(function(u){ return function(){ return fetch(u,{mode:'cors'}).catch(function(){}) } }).concat(dra.slice(0,60).map(function(c){ return function(){ return job('dra',c).catch(function(){}) } }));
+      me.n=jobs.length; var i=0; function nx(){ if(pk!==me||navigator.onLine===false) return; var f=jobs[i++]; if(!f){ chip(); return } f().then(function(){ me.d++; chip(); setTimeout(nx,60) }) } nx(); nx(); chip() }) }
+  var pc=null, pcT=null; function chip(){ if(!pc){ pc=document.createElement('div'); pc.id='awpack'; pc.setAttribute('role','status'); document.body.appendChild(pc) }
+    var me=pk; if(!me.n||!nav){ pc.hidden=true; return } var done=me.d>=me.n; pc.hidden=false; pc.className=done?'ok':''; pc.textContent=done?'✓ Route saved for no signal':'📦 Saving route for no signal · '+Math.floor(me.d/me.n*100)+'%';
+    clearTimeout(pcT); if(done) pcT=setTimeout(function(){ pc.hidden=true },3500) }
 
   // On road: OSRM
   var MOD={'uturn':'Make a U-turn','sharp left':'Turn sharp left','left':'Turn left','slight left':'Bear left','straight':'Go straight','slight right':'Bear right','right':'Turn right','sharp right':'Turn sharp right'};
@@ -226,14 +268,14 @@
   function start(){ if(!rt) return; nav=true; showList=false; var lb=document.getElementById('locate'); if(lb&&!lb.classList.contains('follow')) lb.click();
     if(wid==null&&navigator.geolocation) try{ wid=navigator.geolocation.watchPosition(function(p){ var c=p.coords; lastPos={lat:c.latitude,lon:c.longitude,acc:c.accuracy||0}; if(nav) track(lastPos) },function(){},{enableHighAccuracy:true,maximumAge:1000,timeout:30000}) }catch(e){}
     if(window.__navHook) try{ window.__navHook('start',rt) }catch(e){}
-    if(lastPos) track(lastPos); panel(); tiltUpd() }
+    if(lastPos) track(lastPos); panel(); tiltUpd(); setTimeout(pack,1500) }
   function stop(){ nav=false; offN=0; setTimeout(tiltUpd,0); if(wid!=null&&navigator.geolocation){ navigator.geolocation.clearWatch(wid); wid=null } }
   function track(p){ if(!rt||!p) return; var pts=rt.pts, lo=Math.max(0,rt.li-30), hi=Math.min(pts.length-1,rt.li+400), bi=rt.li, bd=1e18, bp=0;
     for(var i=lo;i<hi;i++){ var a=pts[i], b=pts[i+1], cx=Math.cos(a[0]*D2R), ax=(b[1]-a[1])*cx, ay=b[0]-a[0], px=(p.lon-a[1])*cx, py=p.lat-a[0], L2=ax*ax+ay*ay, t=L2?Math.max(0,Math.min(1,(px*ax+py*ay)/L2)):0, dx=px-t*ax, dy=py-t*ay, d=dx*dx+dy*dy;
       if(d<bd){ bd=d; bi=i; bp=t } }
     var off=Math.sqrt(bd)*111320; rt.li=bi;
     if(tilted){ var j=Math.min(pts.length-1,bi+4), hd=brg(pts[bi][0],pts[bi][1],pts[j][0],pts[j][1]), want=(360-hd)%360, cur=map.getBearing?map.getBearing():0; if(j>bi&&Math.abs(((want-cur)%360+540)%360-180)>4&&map.setBearing) map.setBearing(want) } rt.prog=rt.cum[bi]+bp*(rt.cum[bi+1]-rt.cum[bi]||0);
-    if(hav(p.lat,p.lon,dest.lat,dest.lon)<35||rt.dist-rt.prog<20){ rt.arrived=true; stop(); if(window.__navHook) try{ window.__navHook('arrive',rt) }catch(e){} panel(); return }
+    if(hav(p.lat,p.lon,dest.lat,dest.lon)<35||rt.dist-rt.prog<20){ rt.arrived=true; unsave(); stop(); if(window.__navHook) try{ window.__navHook('arrive',rt) }catch(e){} panel(); return }
     var k=1; while(k<rt.steps.length-1&&rt.cum[rt.steps[k].i]<rt.prog+8) k++; rt.next=k; if(window.__navHook) try{ window.__navHook('track',rt,p) }catch(e){}
     if(off>(rt.mode==='off'?80:60)&&(p.acc||0)<60){ if(++offN>=3&&Date.now()-lastRe>20000){ lastRe=Date.now(); offN=0; route(rt.mode,true); return } } else offN=0;
     panel() }
@@ -306,6 +348,7 @@
 
   // public: other parts of the app open directions with window.__nav.to(latlng, name)
   // urls(box) lists the road data to save for offline (used by "Save area for offline")
-  window.__nav={to:to,panel:function(){ panel() },isNav:function(){ return nav },clear:function(){ stop(); dest=null; rt=null; clear(); panel() },route:function(){ return rt },setFrom:function(p){ lastPos=p },
+  setTimeout(function(){ if(!dest) restore() },1200);
+  window.__nav={to:to,pack:function(){ return {n:pk.n,d:pk.d} },panel:function(){ panel() },isNav:function(){ return nav },clear:function(){ stop(); dest=null; rt=null; unsave(); clear(); panel() },route:function(){ return rt },setFrom:function(p){ lastPos=p },
     urls:function(b){ var o=[]; cells(b).forEach(function(c){ ['dra','ften','mvr'].forEach(function(k){ var q=LAY[k]; o.push(wfs(q[0],c,q[1],q[2],q[3],0)) }) }); return o }};
 })();
