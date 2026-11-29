@@ -30,14 +30,14 @@
       mtn:['#795548','#efebe9','<path d="M2 20 9 7l4 7 2-3 7 9z"/>'], town:['#1a73e8','#e8f0fe','<path d="M12 3 3 10.5V21h6v-6h6v6h6V10.5z"/>'],
       rec:['#e37400','#fef3e0','<path d="M12 3 2 20h20zM12 10l-4 10h8z" fill-rule="evenodd"/>'], hosp:['#d93025','#fce8e6','<path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z"/>'],
       gas:['#1a73e8','#e8f0fe','<path d="M5 3h9v18H5zM7 5v5h5V5zM15 8l3 3v7a1.5 1.5 0 0 0 3 0V9l-3-3-1 1 2 2v9h-1v-6h-3z"/>'],
-      biz:['#c2185b','#fce4ec','<path d="M6 7V6a6 6 0 0 1 12 0v1h3l-1 14H4L3 7zm2 0h8V6a4 4 0 0 0-8 0z"/>'], place:['#5f6368','#f1f3f4','<path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5z"/>']};
+      biz:['#c2185b','#fce4ec','<path d="M6 7V6a6 6 0 0 1 12 0v1h3l-1 14H4L3 7zm2 0h8V6a4 4 0 0 0-8 0z"/>'], home:['#0b8043','#e6f4ea','<path d="M12 3 2 11h3v9h5v-6h4v6h5v-9h3z"/>'], place:['#5f6368','#f1f3f4','<path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5z"/>']};
     var ROADT=/^(unclassified|residential|track|tertiary|secondary|primary|trunk|service|road|living street|motorway|street)$/i;
     function region(la,lo){ if(la>=60) return lo>-123.8?'NT, Canada':'Yukon, Canada';
       if(la>=48.3&&(la>=49||lo<-123.2)){ var e=la<53.8?-114.05-(la-49)*1.24:-120; return lo<e?'BC':'Alberta, Canada' }
       return lo<-117.04?'WA, US':lo<-111.05?'ID, US':'MT, US' }
     function tidy(it){ if(it.ty!=null) return; var p=String(it.t||'').split(' · ').filter(function(x){ return x&&x!=='AwareBC' }), ty=p[0]||'Place', w=(p[1]||'').replace(/^near /i,'');
       if(it.rank===-1&&w.indexOf(',')>0) w=w.split(',').pop().trim(); // AwareBC: the town from the address
-      var e=it.ic||''; it.k=e==='💧'?'water':e==='🛣'?'fsr':e==='⛰'?'mtn':e==='🏘'?'town':e==='⛺'?'rec':e==='🏥'?'hosp':e==='⛽'?'gas':it.rank===-1?'biz':ROADT.test(ty)?'road':'place';
+      var e=it.ic||''; it.k=e==='💧'?'water':e==='🛣'?'fsr':e==='⛰'?'mtn':e==='🏘'?'town':e==='⛺'?'rec':e==='🏥'?'hosp':e==='⛽'?'gas':e==='🏠'?'home':it.rank===-1?'biz':ROADT.test(ty)?'road':'place';
       var pm=w.match(/\(([^)]+)\)/); if(pm) w=pm[1]; w=w.replace(/^(Regional District of|Electoral Area)\s*/i,'').replace(/\s*Regional District$/i,''); if(ROADT.test(ty)) ty='Road'; if(/^forest service road$/i.test(ty)) ty='Forest road'; it.ty=ty; it.w=w; it.rg=it.rg||region(it.lat,it.lon) }
     // one result per real place: same name (ignoring case, punctuation and "the"), same kind, close together (rivers and roads are long, so they may be further apart)
     function nk(n){ return String(n||'').toLowerCase().replace(/^the\s+/,'').replace(/[^a-z0-9]+/g,' ').replace(/\b(creek|crk|cr)\b/g,'creek').replace(/\b(road|rd)\b/g,'road').replace(/\b(mount|mt)\b/g,'mount').trim() }
@@ -58,14 +58,17 @@
       res.sort(function(a,b){ var t=function(x){ var n=x.n.toLowerCase(); return !s?1:n===s?0:n.indexOf(s)===0?1:2 }, sa=t(a), sb=t(b); /* exact name first (Smithers before Smithers Landing) */ return (a.rank||0)-(b.rank||0)||sa-sb||a.d-b.d });
       var h=res.slice(0,14).map(function(it,i){ var c=IC[it.k]||IC.place, w=it.w&&it.w.toLowerCase()!==it.n.toLowerCase()?it.w:'', sub=it.ty+' · '+(w?w+', '+it.rg:(it.rg==='BC'?'BC, Canada':it.rg.replace(/^WA,/,'Washington,').replace(/^ID,/,'Idaho,').replace(/^MT,/,'Montana,')));
         return '<button type="button" class="srr" data-i="'+i+'"><span class="sri" style="color:'+c[0]+';background:'+c[1]+'"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'+c[2]+'</svg></span><span class="srt"><b>'+esc(it.n)+'</b><small>'+esc(sub)+'</small></span><span class="srk">'+kmT(it.d)+'</span></button>' }).join('');
-      if(!h) h='<div class="srhint">'+(pend?'Searching…':(navigator.onLine?'No places found.':'No signal: searching saved places and rec sites.'))+'</div>';
+      if(!h) h='<div class="srhint">'+(pend?'Searching…':(navigator.onLine?'No places found. Check the spelling, or try a town or street name.':'No signal: searching saved places and rec sites.'))+'</div>';
       else if(pend) h+='<div class="srhint">Searching…</div>';
       list.innerHTML=h }
     list.onclick=function(e){ var b=e.target.closest&&e.target.closest('.srr'); if(!b) return; var it=res[+b.getAttribute('data-i')]; if(!it) return; close();
       var ll=L.latLng(it.lat,it.lon), z=map.distance(map.getCenter(),[it.lat,it.lon])>30000?(it.z||13):Math.max(it.z||13,Math.min(map.getZoom(),17)), pin=function(){ if(window.__pin) window.__pin(ll,it.n) };
       if(window.__goTo) window.__goTo(ll,z,pin); else { map.once('moveend',function(){ setTimeout(pin,60) }); map.flyTo(ll,z,{duration:1.2}) } };
-    function run(src,id,fn){ pend++; draw(id); fn().then(function(items){ pend--; add(id,items||[]) },function(){ pend--; draw(id) }) }
-    function J(u){ return fetch(u).then(function(r){ if(!r.ok) throw 0; return r.json() }) }
+    /* each source gets 9 s at most, and only the newest search counts down (old answers used to leave "Searching…" on forever) */
+    function run(src,id,fn){ pend++; draw(id); var done=false, t=setTimeout(function(){ fin([]) },9000);
+      function fin(items){ if(done) return; done=true; clearTimeout(t); if(id!==seq) return; pend=Math.max(0,pend-1); add(id,items||[]) }
+      try{ fn().then(fin,function(){ fin([]) }) }catch(e){ fin([]) } }
+    function J(u){ var ac=window.AbortController?new AbortController():null, t=setTimeout(function(){ if(ac) ac.abort() },8500); return fetch(u,ac?{signal:ac.signal}:{}).then(function(r){ clearTimeout(t); if(!r.ok) throw 0; return r.json() },function(e){ clearTimeout(t); throw e }) }
     function bbox(R,dx,dy){ return [R.lon-dx,R.lat-dy,R.lon+dx,R.lat+dy] }
     function recSites(s){ return loadSites().then(function(a){ return (a||[]).filter(function(x){ return !s||x.n.toLowerCase().indexOf(s)>=0 }).map(function(x){ return {n:x.n===x.n.toUpperCase()?cap(x.n):x.n, t:'Rec site'+(x.loc?' · near '+cap(x.loc):''), lat:x.lat, lon:x.lon, ic:'⛺', bg:'#fff3cd', z:14} }) }) }
     function names(s){ return J('https://apps.gov.bc.ca/pub/bcgnws/names/search?outputFormat=json&name='+encodeURIComponent(s)+'&itemsPerPage=20&outputSRS=4326&embed=0').then(function(j){
@@ -86,6 +89,11 @@
       return (j.features||[]).filter(function(f){ var p=f.properties||{}; return p.name&&p.osm_key!=='waterway' }).map(function(f){ var p=f.properties, v=p.osm_value||'', k=p.osm_key||'', c=f.geometry.coordinates, hosp=v==='hospital'||v==='clinic', fuel=v==='fuel', town=k==='place';
         var where=p.city||p.town||p.village||p.county||''; if(where===p.name) where='';
         return {n:p.name, t:(hosp?'Hospital':fuel?'Gas station':town?cap(v):cap(v.replace(/_/g,' ')))+(where?' · '+where:''), rg:stRg(p.state,p.countrycode), lat:c[1], lon:c[0], ic:hosp?'🏥':fuel?'⛽':town?'🏘':'📍', bg:hosp?'#fde2e1':fuel?'#fde2e1':town?'#e8f0fe':'#f1f3f4', z:hosp||fuel?16:town?12:15, rank:rank||0} }) }) }
+    /* street addresses anywhere in BC, from the BC Government address finder (free, no key) */
+    function addr(s){ var dg=/\d/.test(s); if(!dg&&s.split(/\s+/).length<2) return Promise.resolve([]);
+      return J('https://geocoder.api.gov.bc.ca/addresses.json?addressString='+encodeURIComponent(s)+'&maxResults=6&echo=false&brief=true&autoComplete=true&minScore='+(dg?55:80)+'&outputSRS=4326&locationDescriptor=accessPoint').then(function(j){
+        return (j.features||[]).filter(function(f){ var m=f.properties&&f.properties.matchPrecision; return /CIVIC_NUMBER|BLOCK|STREET/.test(m||'')&&f.geometry }).map(function(f){ var a=String(f.properties.fullAddress||''), parts=a.split(','), c=f.geometry.coordinates, civic=/CIVIC_NUMBER|BLOCK/.test(f.properties.matchPrecision);
+          return {n:parts[0].trim(), t:(civic?'Address':'Street')+(parts[1]?' · '+parts[1].trim():''), lat:c[1], lon:c[0], ic:'🏠', z:civic?18:16, rank:civic&&dg?-2:0} }) }) }
     function fsr(s,R){ var t=s.replace(/[^a-z0-9 \-]/gi,'').toUpperCase(); if(t.length<2) return Promise.resolve([]); var b=bbox(R,2.5,1.8);
       var u='https://openmaps.gov.bc.ca/geo/pub/wfs?service=WFS&version=2.0.0&request=GetFeature&typeName=WHSE_FOREST_TENURE.FTEN_ROAD_SECTION_LINES_SVW&outputFormat=json&srsName=EPSG:4326&count=40&propertyName=ROAD_SECTION_NAME,GEOMETRY&CQL_FILTER='+encodeURIComponent("RETIREMENT_DATE IS NULL AND FILE_TYPE_DESCRIPTION='Forest Service Road' AND ROAD_SECTION_NAME ILIKE '%"+t+"%' AND BBOX(GEOMETRY,"+b.map(function(v){return v.toFixed(3)}).join(',')+",'EPSG:4326')");
       return J(u).then(function(j){ var seen={}, o=[]; (j.features||[]).forEach(function(f){ var n=f.properties&&f.properties.ROAD_SECTION_NAME, g=f.geometry; if(!n||!g||seen[n]) return; var c=g.type==='MultiLineString'?g.coordinates[0]:g.coordinates; if(!c||!c.length) return; seen[n]=1; var m=c[Math.floor(c.length/2)];
@@ -103,7 +111,7 @@
       if(window.__awp) run('a',id,function(){ return Promise.resolve(window.__awp.search(l)) }); // AwareBC's own places first
       var off=function(){ return window.__offNames?window.__offNames(l):Promise.resolve([]) };
       if(navigator.onLine===false) run('o',id,off);
-      if(navigator.onLine!==false){ run('n',id,function(){ return names(l).catch(off) }); run('p',id,function(){ return photon(s,'',R,4,3) }); run('w',id,function(){ return photon(s,'',R,0,0,1) }); run('c',id,function(){ return cgn(s,R) }); run('f',id,function(){ return fsr(l,R) }) } }
+      if(navigator.onLine!==false){ run('n',id,function(){ return names(l).catch(off) }); run('p',id,function(){ return photon(s,'',R,4,3) }); run('w',id,function(){ return photon(s,'',R,0,0,1) }); run('c',id,function(){ return cgn(s,R) }); run('h',id,function(){ return addr(s) }); if(window.__ovtFind) run('b',id,function(){ var c=map.getCenter(), R2=km(R.lat,R.lon,c.lat,c.lng)>8?{lat:c.lat,lon:c.lng}:R; return window.__ovtFind(l,R2) }); /* businesses near you, or near the map if you're looking somewhere else */ run('f',id,function(){ return fsr(l,R) }) } }
     q.addEventListener('input',function(){ clearTimeout(tmr); tmr=setTimeout(search,220) });
     q.addEventListener('keydown',function(e){ if(e.key==='Enter'){ clearTimeout(tmr); search(); q.blur() } });
   })();

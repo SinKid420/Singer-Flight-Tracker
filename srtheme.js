@@ -41,7 +41,7 @@
   var BACK='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>';
   function deco(){ box.classList.add('awth');
     if(!box.querySelector('.awsky')){ var d=document.createElement('div'); d.className='awsky'; d.innerHTML=sky(); box.insertBefore(d,box.firstChild);
-      var n=document.createElement('div'); n.className='awsrc'; n.textContent='Places from OpenStreetMap volunteers, BC rec sites and riders. Hours can change.'; box.appendChild(n) }
+      var n=document.createElement('div'); n.className='awsrc'; n.textContent='Places from OpenStreetMap, Overture Maps, BC addresses, BC rec sites and riders. Hours can change.'; box.appendChild(n) }
     var qi=box.querySelector('#srq'); if(qi&&!qi.__aw){ qi.__aw=1; qi.placeholder='Search places, creeks, rec sites…' }
     var x=box.querySelector('.srx'); if(x&&!x.querySelector('svg')){ x.innerHTML=BACK; x.setAttribute('aria-label','Back') }
     [].forEach.call(box.querySelectorAll('.srchips button[data-c]'),function(b){ if(b.querySelector('svg')) return; var c=CH[b.getAttribute('data-c')]; if(!c) return; b.style.setProperty('--c',c[0]); b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+c[1]+'</svg>'+b.textContent.replace(/^\S+\s/,'') });

@@ -231,6 +231,7 @@
     var s=l.querySelector('select'); s.value=val; s.onchange=function(){ fn(s.value) } }
   row(document.querySelector('.lyrp[aria-label="On road layers"]'),'aw_style','Map style',[['sat','Satellite'],['liberty','Liberty'],['dark','Dark']],style,function(v){ style=v; ls('aw-style',v); apply() });
   window.__gl.setNeon=function(v){ neon=!!v; ls('aw-neon',v?'1':'0'); document.body.classList.toggle('neon',neon); apply() }; window.__gl.neon=function(){ return neon }; document.body.classList.toggle('neon',neon);
+  window.__gl.ovt=ovt; /* business search reads the same Overture places file */
   window.__gl.setStores=function(v){ ls('aw-ovt',v?'1':'0'); apply() }; window.__gl.stores=function(){ return ls('aw-ovt')!=='0' };
   /* stores are BC only: switch them on or off as the map crosses the border */ var wasBC=inBC(); map.on('moveend',function(){ var b=inBC(); if(b!==wasBC){ wasBC=b; apply() } });
   window.__gl.setHill=function(v){ hill=!!v; ls('aw-hill',v?'1':'0'); apply() }; window.__gl.hill=function(){ return hill };
