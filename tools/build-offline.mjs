@@ -32,12 +32,12 @@ async function roads(){
   fs.mkdirSync('data',{recursive:true}); fs.writeFileSync('data/bcmain.json',JSON.stringify(j)); console.log('roads',out.length,'lines',nv,'points',(fs.statSync('data/bcmain.json').size/1e6).toFixed(2),'MB') }
 async function places(){
   const fe=await grid(2,b=>all('WHSE_BASEMAPPING.GNS_GEOGRAPHICAL_NAMES_SP','GEOGRAPHICAL_NAME,FEATURE_TYPE,LATITUDE,LONGITUDE','',b));
-  let rec=[]; try{ rec=await grid(2,b=>all('WHSE_FOREST_TENURE.FTEN_REC_SITE_POINTS_SVW','PROJECT_NAME,PROJECT_TYPE','',b)) }catch(e){ console.log('rec sites skipped',e.message) }
+  let rec=[]; try{ rec=((await get(`${WFS}?service=WFS&version=2.0.0&request=GetFeature&typeName=WHSE_FOREST_TENURE.FTEN_REC_SITE_POINTS_SVW&outputFormat=json&count=10000&srsName=EPSG:4326&propertyName=FOREST_FILE_ID,PROJECT_NAME,SITE_LOCATION,GEOMETRY`))||{}).features||[]; console.log('rec sites',rec.length) }catch(e){ console.log('rec sites skipped',e.message) }
   const ty=[], ti=new Map(), seen=new Set(), out=[];
   const T=v=>{ v=String(v||'Place').replace(/\s*\(\d+\)$/,''); if(!ti.has(v)){ ti.set(v,ty.length); ty.push(v) } return ti.get(v) };
   for(const f of fe){ const p=f.properties||{}, n=p.GEOGRAPHICAL_NAME, la=+p.LATITUDE, lo=+p.LONGITUDE; if(!n||!isFinite(la)||!isFinite(lo)) continue; const k=n+la.toFixed(3); if(seen.has(k)) continue; seen.add(k); out.push([n,T(p.FEATURE_TYPE),Math.round(la*1e4),Math.round(lo*1e4)]) }
   for(const f of rec){ const p=f.properties||{}, n=String(p.PROJECT_NAME||'').trim(), c=f.geometry&&f.geometry.coordinates; if(!n||!c) continue; const k=n+c[1].toFixed(3); if(seen.has(k)) continue; seen.add(k);
-    out.push([n.replace(/\b\w+/g,w=>w[0].toUpperCase()+w.slice(1).toLowerCase()),T(/trail/i.test(p.PROJECT_TYPE||'')?'Rec trail':'Rec site'),Math.round(c[1]*1e4),Math.round(c[0]*1e4)]) }
+    out.push([n.replace(/\b\w+/g,w=>w[0].toUpperCase()+w.slice(1).toLowerCase()),T('Rec site'),Math.round(c[1]*1e4),Math.round(c[0]*1e4)]) }
   const j={v:1,t:new Date().toISOString().slice(0,10),src:'BC Geographical Names; BC Recreation Sites (Open Government Licence – BC)',ty,p:out};
   fs.writeFileSync('data/bcnames.json',JSON.stringify(j)); console.log('places',out.length,(fs.statSync('data/bcnames.json').size/1e6).toFixed(2),'MB') }
 const which=process.argv[2]||'all';
