@@ -45,7 +45,7 @@
     'body.navon #locmsg{top:calc(env(safe-area-inset-top,0px) + 232px)}.navdest{font-size:26px;line-height:1;filter:drop-shadow(0 1px 2px #000)}';
   document.head.appendChild(css);
   function NT(){ return document.body.classList.contains('awnight') } /* night: Aurora teal route */
-  var pcss=document.createElement('style'); pcss.textContent='#awpack{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 114px);z-index:1320;padding:7px 13px;border-radius:999px;background:rgba(14,21,23,.92);border:1px solid rgba(79,240,192,.35);color:#cfeee6;font:700 12px var(--font,system-ui);white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.45);pointer-events:none}#awpack[hidden]{display:none}#awpack.ok{color:#4ff0c0}'; document.head.appendChild(pcss);
+  var pcss=document.createElement('style'); pcss.textContent='#awpackx{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 114px);z-index:1320;padding:7px 13px;border-radius:999px;background:rgba(14,21,23,.92);border:1px solid rgba(79,240,192,.35);color:#cfeee6;font:700 12px var(--font,system-ui);white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.45);pointer-events:none}#awpack[hidden]{display:none}#awpack.ok{color:#4ff0c0}'; document.head.appendChild(pcss);
   var P=document.createElement('div'); P.id='navp'; P.hidden=true; P.setAttribute('role','region'); P.setAttribute('aria-label','Directions'); document.body.appendChild(P);
   var lineB=null, lineF=null, destM=null, dest=null, rt=null, nav=false, showList=false, busy=0, wid=null, offN=0, lastRe=0, lastPos=null;
 
@@ -92,7 +92,7 @@
       /* no signal while following a route: find the way back onto the saved route a few km ahead (works on any trip length) */
       if(old) return rejoin(a,old).catch(function(){ return offRoute(a,d,true) });
       return offRoute(a,d,true).then(function(r){ (r.warn=r.warn||[]).unshift(navigator.onLine?'Route service not reachable · route from BC road data':'No signal · route from saved BC road data'); return r },
-        function(e2){ throw new Error(navigator.onLine?((e&&e.message)||'Route service not reachable'):'No signal and no saved road data here. Save this area for offline when you have signal') }) });
+        function(e2){ throw new Error(navigator.onLine?((e&&e.message)||'Route service not reachable'):'No signal and no saved roads here. Save maps (in Tools) when you have signal') }) });
     if(mode==='off'&&old) p=p.catch(function(e){ return rejoin(a,old) });
     p.then(function(r){ if(id!==seq) return; busy=0; rt=r; r.mode=mode; save(); r.prog=0; r.next=1; r.li=0; if(window.__navHook) try{ window.__navHook('route',r) }catch(e){} draw(); if(!quiet&&!nav) map.fitBounds(lineF.getBounds(),{paddingTopLeft:[30,240],paddingBottomRight:[90,90]}); if(nav) track(lastPos); panel() },
       function(err){ if(id!==seq) return; busy=0; if(quiet) return; rt=null; dest.err=err&&err.message||'No route found'; panel() }) }
@@ -122,18 +122,14 @@
   var pk={k:'',n:0,d:0};
   function tl(la,lo,z){ var n=Math.pow(2,z), x=Math.floor((lo+180)/360*n), r=la*D2R, y=Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n); return [x,y] }
   function along(z,step){ var o={}, out=[]; for(var i=0;i<rt.pts.length;i++){ var p=rt.pts[i]; if(i&&i<rt.pts.length-1&&rt.cum[i]-(along.l||0)<step) continue; along.l=rt.cum[i]; var t=tl(p[0],p[1],z), k=t[0]+'/'+t[1]; if(!o[k]){ o[k]=1; out.push(t) } } along.l=0; return out }
-  function pack(){ if(!rt||navigator.onLine===false) return; var cn=navigator.connection; if(cn&&cn.saveData) return;
+  function pack(){ if(!rt||navigator.onLine===false||!(window.__off&&window.__off.ready&&window.__off.ready())) return; var cn=navigator.connection; if(cn&&cn.saveData) return; /* part of Offline maps (the one optional download) */
     var key=rt.pts.length+':'+rt.pts[0]+':'+rt.dist; if(pk.k===key) return; pk={k:key,n:0,d:0}; var me=pk, q=[];
     var SAT='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/';
     along(13,1500).forEach(function(t){ q.push(SAT+'13/'+t[1]+'/'+t[0]) });
-    var bb=null; rt.pts.forEach(function(p){ if(!bb) bb={w:p[1],e:p[1],s:p[0],n:p[0]}; bb.w=Math.min(bb.w,p[1]); bb.e=Math.max(bb.e,p[1]); bb.s=Math.min(bb.s,p[0]); bb.n=Math.max(bb.n,p[0]) });
-    var dra=[], seen={}; rt.pts.forEach(function(p,i){ if(i%3) return; var x=Math.floor(p[1]/0.2)*0.2, y=Math.floor(p[0]/0.2)*0.2, c={w:+x.toFixed(2),s:+y.toFixed(2),e:+(x+0.2).toFixed(2),n:+(y+0.2).toFixed(2)}, k=c.w+','+c.s; if(!seen[k]&&p[0]>48.2&&p[0]<60&&p[1]>-139.5&&p[1]<-114){ seen[k]=1; dra.push(c) } });
-    var ofm=fetch('https://tiles.openfreemap.org/planet').then(function(r){ return r.json() }).then(function(j){ var u=j&&j.tiles&&j.tiles[0]; if(!u) return; along(14,900).slice(0,900).forEach(function(t){ q.push(u.replace('{z}','14').replace('{x}',t[0]).replace('{y}',t[1])) }) }).catch(function(){});
+    var ofm=Promise.resolve(), dra=[];
     ofm.then(function(){ var jobs=q.map(function(u){ return function(){ return fetch(u,{mode:'cors'}).catch(function(){}) } }).concat(dra.slice(0,60).map(function(c){ return function(){ return job('dra',c).catch(function(){}) } }));
       me.n=jobs.length; var i=0; function nx(){ if(pk!==me||navigator.onLine===false) return; var f=jobs[i++]; if(!f){ chip(); return } f().then(function(){ me.d++; chip(); setTimeout(nx,60) }) } nx(); nx(); chip() }) }
-  var pc=null, pcT=null; function chip(){ if(!pc){ pc=document.createElement('div'); pc.id='awpack'; pc.setAttribute('role','status'); document.body.appendChild(pc) }
-    var me=pk; if(!me.n||!nav){ pc.hidden=true; return } var done=me.d>=me.n; pc.hidden=false; pc.className=done?'ok':''; pc.textContent=done?'✓ Route saved for no signal':'📦 Saving route for no signal · '+Math.floor(me.d/me.n*100)+'%';
-    clearTimeout(pcT); if(done) pcT=setTimeout(function(){ pc.hidden=true },3500) }
+  function chip(){} /* progress shows in the directions panel (Offline maps route save) */
 
   // On road: OSRM
   var MOD={'uturn':'Make a U-turn','sharp left':'Turn sharp left','left':'Turn left','slight left':'Bear left','straight':'Go straight','slight right':'Bear right','right':'Turn right','sharp right':'Turn sharp right'};
@@ -174,7 +170,8 @@
   function offRoute(a,b,on){
     var inBC=function(p){ return p.lat>48.2&&p.lat<60&&p.lon>-139.5&&p.lon<-114 };
     if(!inBC(a)||!inBC(b)) return Promise.reject(new Error(on?'No signal: routes without signal work inside BC only':'Off-road routes work inside BC only'));
-    var km=hav(a.lat,a.lon,b.lat,b.lon)/1000; if(km>90) return Promise.reject(new Error(on?'No signal: routes without signal reach up to 90 km ('+Math.round(km)+' km)':'Too far for Off-road ('+Math.round(km)+' km). Use On-road to get close, then switch'));
+    var km=hav(a.lat,a.lon,b.lat,b.lon)/1000; if(km>90&&on) return longRoute(a,b);
+    if(km>90) return Promise.reject(new Error(on?'No signal: routes without signal reach up to 90 km ('+Math.round(km)+' km)':'Too far for Off-road ('+Math.round(km)+' km). Use On-road to get close, then switch'));
     var pad=Math.max(0.04,0.18*Math.max(Math.abs(a.lat-b.lat),Math.abs(a.lon-b.lon))), bb={w:Math.min(a.lon,b.lon)-pad*1.5,e:Math.max(a.lon,b.lon)+pad*1.5,s:Math.min(a.lat,b.lat)-pad,n:Math.max(a.lat,b.lat)+pad};
     var cs=cells(bb), jobs=[];
     cs.forEach(function(c){
@@ -183,7 +180,38 @@
       jobs.push(job('ften',c).then(function(f){ return {k:'ften',f:f} }));
       jobs.push(job('mvr',c).then(function(f){ return {k:'mvr',f:f} }).catch(function(){ return {k:'mvr',f:[]} })) });
     if(!on) jobs.push(loadZones().then(function(z){ return {k:'zones',f:z} }));
-    return Promise.all(jobs).then(function(res){ return solve(a,b,res,on) }) }
+    var P2=Promise.all(jobs).then(function(res){ return solve(a,b,res,on) });
+    return on?P2.catch(function(e){ return longRoute(a,b).catch(function(){ throw e }) }):P2 } /* road data not saved here: BC main roads from the offline download */
+
+
+  /* ---------- Long routes with no signal, anywhere in BC ----------
+     The offline download includes BC's main roads (highways, main and town roads, ramps, ferries) in one small file.
+     A long trip uses those in the middle and the detailed saved road data near the start and the end. */
+  var MAIN=null;
+  function mainRoads(){ if(MAIN) return MAIN; var u='data/bcmain.json';
+    MAIN=(window.caches?caches.match(u):Promise.resolve(null)).then(function(r){ return r||fetch(u).then(function(x){ if(!x.ok) throw 0; return x }) }).then(function(r){ return r.json() }).then(function(j){ var out=[];
+      j.f.forEach(function(f){ var d=f[4], c=[], x=0, y=0; for(var i=0;i<d.length;i+=2){ x+=d[i]; y+=d[i+1]; c.push([x/1e5,y/1e5]) }
+        out.push({id:f[0],properties:{DIGITAL_ROAD_ATLAS_LINE_ID:f[0],ROAD_CLASS:j.c[f[1]],ROAD_NAME_FULL:j.n[f[2]],ROAD_SURFACE:j.s[f[3]]},geometry:{type:'LineString',coordinates:c}}) });
+      return out }).catch(function(){ MAIN=null; throw new Error('Long routes with no signal need the offline map download: Tools ▸ Save maps (when you have signal)') }); return MAIN }
+  function near0(p,r){ return cells({w:p.lon-r*1.5,e:p.lon+r*1.5,s:p.lat-r,n:p.lat+r}) }
+  function local(p){ return Promise.all(near0(p,0.08).map(function(c){ return job('dra',c).catch(function(){ return [] }) })).then(function(L2){ return [].concat.apply([],L2) }) }
+  function longRoute(a,b){ return Promise.all([mainRoads(),local(a),local(b)]).then(function(R){
+      var r; try{ r=solve(a,b,[{k:'dra',f:R[1]},{k:'dra',f:R[2]},{k:'dra',f:R[0]}],true) }catch(e){ r=solve(a,b,[{k:'dra',f:R[0]}],true) } /* local roads not saved there: main roads only */
+      r.long=true; return r }) }
+
+
+  /* with no signal, BC's main roads are drawn from the offline download, so the map still shows highways and town roads
+     where no map pictures were saved */
+  (function(){ var pn=map.createPane('awmain',map._rotatePane||map.getPane('mapPane')); pn.style.zIndex=360; pn.style.pointerEvents='none'; var lay=null, idx=null, rend=L.canvas({padding:0.3,pane:'awmain'}), K='', ST={freeway:['#ffd54f',4],highway:['#ffd54f',3.5],arterial:['#ffffff',2.5],ramp:['#ffe082',2],collector:['#cfd8dc',1.6],ferry:['#4fc3f7',2,'6 6']};
+    function on(){ return navigator.onLine===false&&window.__off&&window.__off.ready&&window.__off.ready() }
+    function build(F){ idx={}; F.forEach(function(f,i){ var c=f.geometry.coordinates, s={}; c.forEach(function(p){ s[Math.floor(p[1]*4)+':'+Math.floor(p[0]*4)]=1 }); for(var k in s)(idx[k]||(idx[k]=[])).push(i) }) }
+    function draw(){ if(!on()){ if(lay){ map.removeLayer(lay); lay=null; K='' } return } var z=map.getZoom(); if(z<8){ if(lay){ map.removeLayer(lay); lay=null; K='' } return }
+      mainRoads().then(function(F){ if(!on()) return; if(!idx) build(F); var b=map.getBounds().pad(0.2), k0=[Math.floor(b.getSouth()*4),Math.floor(b.getNorth()*4),Math.floor(b.getWest()*4),Math.floor(b.getEast()*4)], kk=k0.join(',')+(z<11?'a':'b'); if(kk===K&&lay) return; K=kk;
+        if((k0[1]-k0[0]+1)*(k0[3]-k0[2]+1)>400) return; var got={}, g=L.layerGroup();
+        for(var y=k0[0];y<=k0[1];y++) for(var x=k0[2];x<=k0[3];x++) (idx[y+':'+x]||[]).forEach(function(i){ if(got[i]) return; got[i]=1; var f=F[i], c=f.properties.ROAD_CLASS; if(z<11&&c==='collector') return; var st=ST[c]||ST.collector;
+          g.addLayer(L.polyline(f.geometry.coordinates.map(function(p){ return [p[1],p[0]] }),{renderer:rend,color:st[0],weight:st[1],opacity:.9,dashArray:st[2]||null,interactive:false})) });
+        if(lay) map.removeLayer(lay); lay=g.addTo(map) }).catch(function(){}) }
+    map.on('moveend zoomend',draw); addEventListener('offline',draw); addEventListener('online',draw); setTimeout(draw,2500) })();
 
   function solve(a,b,res,on){
     var nLa=[], nLo=[], adj=[], key={}, fe=[], seen={}, grid={}, GS=0.002;
@@ -236,6 +264,8 @@
     var steps=[{i:0,tx:'Head '+['north','northeast','east','southeast','south','southwest','west','northwest'][Math.round(brg(pts[0][0],pts[0][1],pts[Math.min(3,pts.length-1)][0],pts[Math.min(3,pts.length-1)][1])/45)%8]+(nmOf(eds[1])?' on '+nmOf(eds[1]):''),ic:'⬆'}];
     function nmOf(ix){ var e=fe[ix]; if(!e) return ''; return e.n||({fsr:'forest service road',permit:'forest road',resource:'resource road',unclassified:'back road',recreation:'recreation road',local:'local road'}[e.c]||'') }
     function bAt(k,dir){ var j=k, d=0; while(j+dir>=0&&j+dir<pts.length&&d<40){ d+=hav(pts[j][0],pts[j][1],pts[j+dir][0],pts[j+dir][1]); j+=dir } return j }
+    function nk(n){ return String(n||'').toLowerCase().replace(/\s+(north|south|east|west|[nsew])(bound)?$/,'').trim() }
+    function keeps(k,nm){ var d=0, key=nk(nm); for(var j=k+1;j<pts.length&&d<900;j++){ if(nk(nmOf(eds[j]))!==key) break; d+=cum[j]-cum[j-1] } return d }
     var GEN={'forest service road':1,'forest road':1,'resource road':1,'back road':1,'recreation road':1,'local road':1,'':1};
     var lastN=nmOf(eds[1]), lastReal=GEN[lastN]?'':lastN;
     for(k=1;k<pts.length-1;k++){ var nm2=nmOf(eds[k+1]), gen=!!GEN[nm2];
@@ -246,8 +276,8 @@
       for(var q=0;q<aj.length;q+=4){ var v=aj[q]; if(v===path[k-1]) continue; var dd=Math.abs((((brg(nLa[nd],nLo[nd],nLa[v],nLo[v])-bi1)%360)+540)%360-180); if(dd<best) best=dd; if(v===path[k+1]) mine=dd }
       var bend=mine<=best+15;
       if(deg>2&&at>=60&&!bend&&(gap>60||at>100)){ // a real turn at a junction
-        tx=(mo==='uturn'?'Make a U-turn':MOD[mo])+(gen?(nm2!==lastN&&nm2?' onto '+nm2:''):(nm2===lastReal?' to stay on '+nm2:' onto '+nm2)) }
-      else if(!gen&&nm2!==lastReal&&deg>2&&gap>80){ // a new named road
+        tx=(mo==='uturn'?'Make a U-turn':MOD[mo])+(gen?(nm2!==lastN&&nm2?' onto '+nm2:''):(nk(nm2)===nk(lastReal)?' to stay on '+nm2:' onto '+nm2)) }
+      else if(!gen&&nk(nm2)!==nk(lastReal)&&deg>2&&gap>80&&keeps(k,nm2)>=900){ // a new named road (that you stay on for a while, so name changes along a highway don't each get a step)
         tx=(mo==='straight'?'Continue':MOD[mo])+' onto '+nm2 }
       if(tx){ steps.push({i:k,tx:tx,ic:icon('turn',mo)}); lastN=nm2 }
       if(!gen&&(tx||nm2===lastReal)) lastReal=nm2 }

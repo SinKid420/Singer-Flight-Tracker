@@ -880,7 +880,7 @@ var map = L.map('map',{zoomControl:false,attributionControl:true,maxZoom:19,minZ
   var follow=false, wId=null, lastSave=0, gpsLost=null, locBtn=document.getElementById('locate'), lastFix=0, msgT=null;
   var NATIVE=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
   var locMsg=document.createElement('div'); locMsg.id='locmsg'; locMsg.setAttribute('role','status'); locMsg.hidden=true; document.body.appendChild(locMsg); locMsg.onclick=function(e){ var t=e.target; if(t&&t.id==='gpschk'){ gpsCheck(); return } if(t&&t.id==='gpscmp'){ rotAsk().then(function(r){ if(r==='denied') say('<b>Compass is blocked</b>Tap the icon left of the web address ▸ Permissions ▸ Motion sensors ▸ Allow.',15000); else gpsCheck() }); return } if(t&&t.id==='gpsgo'){ locMsg.hidden=true; locBtn.click(); return } if(t&&t.id==='gpsno'){ locMsg.hidden=true; return } if(t&&t.id==='gpsset'){ locMsg.hidden=true; try{ window.__native.settings() }catch(x){} return } locMsg.hidden=true };
-  var AWV=351, lastAcc=0, lastErr=null, CHK='<button type="button" id="gpschk">GPS check</button>'; window.__AWV=AWV;
+  var AWV=352, lastAcc=0, lastErr=null, CHK='<button type="button" id="gpschk">GPS check</button>'; window.__AWV=AWV;
   window.__gpsCheck=function(){ gpsCheck() };
   function gpsCheck(){ say('<b>GPS check</b>Reading GPS and compass…',5000); rotProbe(function(na,nr){ gpsCheck2(na,nr) }) }
   function gpsCheck2(na,nr){ var P=(navigator.permissions&&navigator.permissions.query)?navigator.permissions.query({name:'geolocation'}).then(function(r){ return r.state },function(){ return '' }):Promise.resolve('');
@@ -953,7 +953,7 @@ var map = L.map('map',{zoomControl:false,attributionControl:true,maxZoom:19,minZ
     var still=!gF.vN&&!gF.vE&&Math.abs(pl-gD.lat)*111320<.15&&Math.abs(pn-gD.lon)*111320*cl<.15;
     glideOn=!!(follow&&!still&&!userDown);
     if(glideOn&&!map._animatingZoom&&!(map._panAnim&&map._panAnim._inProgress)){
-      var o=map.latLngToContainerPoint([gD.lat,gD.lon]).subtract(map.getSize().divideBy(2));
+      var o=map.latLngToLayerPoint([gD.lat,gD.lon]).subtract(map.containerPointToLayerPoint(map.getSize().divideBy(2))); /* in the map's own (unturned) pixels: on a turned map, screen pixels pushed it the wrong way and the map ran off (black screen) */
       if(Math.abs(o.x)>.3||Math.abs(o.y)>.3){ map._rawPanBy(o); map.fire('move'); if(now-gEnd>1000){ gEnd=now; map.fire('moveend') } } }
     if(still&&now-gSnap>1500){ glideOn=false; if(follow) map.panTo([gD.lat,gD.lon],{animate:false}); return }
     if(!still) gSnap=now;

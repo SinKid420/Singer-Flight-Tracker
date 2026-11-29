@@ -10,11 +10,16 @@
   /* "100", "100 km/h", "60 mph", "CA:urban" → km/h */
   function kmh(v){ v=String(v||'').toLowerCase(); var n=parseFloat(v); if(/mph/.test(v)&&isFinite(n)) return Math.round(n*1.609/5)*5; if(isFinite(n)) return Math.round(n); if(/urban/.test(v)) return 50; if(/rural/.test(v)) return 80; return 0 }
   function cellKey(la,lo){ return Math.floor(la/CELL)+':'+Math.floor(lo/CELL) }
-  function load(la,lo){ var k=cellKey(la,lo); if(C[k]||busy[k]||navigator.onLine===false) return; busy[k]=1;
+  /* no signal: use the speed limits saved with your route (Offline maps saves them along each route) */
+  function loadSaved(la,lo,k){ var O=window.__osm; if(!O||!O.speedUrls) return; busy[k]=1; var u=O.speedUrls({s:la,n:la,w:lo,e:lo})[0];
+    fetch(u).then(function(r){ return r.ok?r.json():null }).then(function(j){ delete busy[k]; if(!j) return; var W=[];
+      (j.elements||[]).forEach(function(e){ var v=kmh(e.tags&&e.tags.maxspeed); if(!v||!e.geometry) return; W.push([v,e.geometry.map(function(g){ return [+g.lat.toFixed(5),+g.lon.toFixed(5)] })]) });
+      C[k]={t:Date.now(),w:W}; look(true) }).catch(function(){ setTimeout(function(){ delete busy[k] },60000) }) }
+  function load(la,lo){ var k=cellKey(la,lo); if(C[k]||busy[k]) return; if(navigator.onLine===false) return loadSaved(la,lo,k); busy[k]=1;
     var s=Math.floor(la/CELL)*CELL, w=Math.floor(lo/CELL)*CELL, q='[out:json][timeout:20];way('+s.toFixed(3)+','+w.toFixed(3)+','+(s+CELL).toFixed(3)+','+(w+CELL).toFixed(3)+')[highway][maxspeed];out tags geom;';
     fetch(OP+encodeURIComponent(q)).then(function(r){ return r.ok?r.json():null }).then(function(j){ delete busy[k]; if(!j) return;
       var W=[]; (j.elements||[]).forEach(function(e){ var v=kmh(e.tags&&e.tags.maxspeed); if(!v||!e.geometry) return; W.push([v,e.geometry.map(function(g){ return [+g.lat.toFixed(5),+g.lon.toFixed(5)] })]) });
-      C[k]={t:Date.now(),w:W}; save(); look(true) }).catch(function(){ delete busy[k] }) }
+      C[k]={t:Date.now(),w:W}; save(); look(true) }).catch(function(){ delete busy[k]; loadSaved(la,lo,k) }) }
   /* distance in metres from a point to a road segment (good enough over a few hundred metres) */
   function segD(la,lo,a,b){ var kx=111320*Math.cos(la*Math.PI/180), ky=110540, ax=(a[1]-lo)*kx, ay=(a[0]-la)*ky, bx=(b[1]-lo)*kx, by=(b[0]-la)*ky, dx=bx-ax, dy=by-ay, L=dx*dx+dy*dy, t=L?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/L)):0, x=ax+t*dx, y=ay+t*dy; return Math.sqrt(x*x+y*y) }
   function look(force){ if(!lastFix) return; var now=Date.now(); if(!force&&now-lastLook<3000) return; lastLook=now;

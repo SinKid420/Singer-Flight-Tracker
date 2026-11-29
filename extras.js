@@ -132,22 +132,26 @@
       for(var i=0;i<pts.length;i++){ var p=pts[i]; if(last&&hav(last[0],last[1],p[0],p[1])<1500) continue; last=p; var near=T.some(function(t){ return hav(p[0],p[1],t[0],t[1])<10000 })||TO.some(function(t){ return hav(p[0],p[1],t[0],t[1])<15000 }); if(!near){ run++; if(run>=2) far++ } else run=0 }
       return far?'Goes far from towns and mapped cell towers, where phones often lose signal':null }).catch(function(){ return r.dist>=40000?'Long route outside town':null }) }
   var saving=null, offered='';
-  function offer(r){ if(ls('aw-offer')==='0') return; var k=r.pts.length+':'+Math.round(r.dist); if(offered===k||!window.__off||window.__off.busy()) return; offered=k;
-    lowService(r).then(function(why){ if(!why||window.__nav.route()!==r) return; var c=window.__off.corridor(r.pts), mb=Math.max(1,Math.round(c.bytes/1e6));
-      if(navigator.onLine===false) return;
-      var d=toast('<b>📶 Low service ahead</b>'+esc(why)+'. Save the map along this route so it works with no signal? About '+mb+' MB.<div class="awb"><button type="button" class="pri" data-a="y">Save map</button><button type="button" data-a="n">Not now</button></div>',30000);
-      d.onclick=function(e){ var b=e.target.closest('button'); if(!b) return; d.remove(); if(b.getAttribute('data-a')!=='y') return;
-        saving={pct:0}; window.__nav.panel();
-        window.__off.saveRoute(r.pts,function(x){ if(x.error){ saving=null; toast('<b>Could not save the route map</b>Try again with better signal.',5000); window.__nav.panel(); return }
-          if(x.done){ saving=null; window.__nav.panel(); toast('<b>Route map saved ✓</b>'+Math.max(1,Math.round(x.bytes/1e6))+' MB · works with no signal along this route.',5000); speak('Route map saved'); return }
-          var np=Math.floor(x.pct/5)*5; if(saving&&np!==saving.pct){ saving.pct=np; window.__nav.panel() } }) } }) }
-
+  /* One optional download (Offline maps). With it set up, routes into low-service country save along the way on their own.
+     Without it, the app suggests setting it up once instead of a separate route download. */
+  function offer(r){ var O=window.__off; if(ls('aw-offer')==='0'||!O) return; var k=r.pts.length+':'+Math.round(r.dist); if(offered===k||O.busy()) return; offered=k;
+    lowService(r).then(function(why){ if(!why||window.__nav.route()!==r||navigator.onLine===false) return;
+      if(O.ready&&O.ready()){ saving={pct:0}; window.__nav.panel();
+        O.saveRoute(r.pts,function(x){ if(x.error){ saving=null; window.__nav.panel(); return }
+          if(x.done){ saving=null; window.__nav.panel(); toast('<b>Route saved for no signal ✓</b>Directions and the map along this route work with no signal.',4500); return }
+          var np=Math.floor(x.pct/5)*5; if(saving&&np!==saving.pct){ saving.pct=np; window.__nav.panel() } }); return }
+      if(ls('aw-offask')&&Date.now()-(+ls('aw-offask'))<7*864e5) return; ls('aw-offask',String(Date.now()));
+      var d=toast('<b>📶 Low service ahead</b>'+esc(why)+'. Save maps for offline (one download, in Tools) and your routes will work with no signal.<div class="awb"><button type="button" class="pri" data-a="y">Set up</button><button type="button" data-a="n">Not now</button></div>',30000);
+      d.onclick=function(e){ var b=e.target.closest('button'); if(!b) return; d.remove(); if(b.getAttribute('data-a')==='y'&&window.__offline) window.__offline.open() } }) }
+  /* spoken turns with no signal: some phones only have an online voice */
+  var vTold=false; function voiceCheck(){ if(vTold||!voiceOn||NP||!window.speechSynthesis||navigator.onLine!==false) return; var v=speechSynthesis.getVoices()||[];
+    if(v.length&&!v.some(function(x){ return x.localService })){ vTold=true; toast('<b>🔇 Spoken turns need signal on this phone</b>Turn on an offline voice: Settings ▸ General management ▸ Text-to-speech ▸ ⚙ ▸ Install voice data.',9000) } }
   // ============ directions panel and navigation hooks ============
   window.__navHook=function(ev,r,p){
     if(ev==='route'){ r.elev=null; profile(r).then(function(e){ if(window.__nav.route()===r){ r.elev=e; window.__nav.panel() } });
       if(window.__osm) window.__osm.gatesOn(r).then(function(G){ if(window.__nav.route()!==r||!G.length) return; r.gates=G; var lk=function(g){ return g.g.t.locked==='yes'||/^(private|no)$/.test(g.g.t.access||'') };
         (r.warn=r.warn||[]).push(G.length===1?'Gate on this route at km '+(G[0].at/1000).toFixed(1)+(lk(G[0])?' · may be locked':''):G.length+' gates on this route · first at km '+(G[0].at/1000).toFixed(1)+(G.some(lk)?' · some may be locked':'')); window.__nav.panel() }).catch(function(){}); if(window.__nav.isNav&&window.__nav.isNav()&&Date.now()-lastUpd>60000&&(!lastDist||Math.abs(r.dist-lastDist)>Math.max(300,lastDist*0.05))){ lastUpd=Date.now(); speak('Route updated') } lastDist=r.dist }
-    else if(ev==='start'){ ann={}; annKey=''; var s=r.steps&&r.steps[0]; speak('Starting route to '+((r.steps[r.steps.length-1]||{}).tx||'').replace(/^Arrive at /,'')+'. '+(s?s.tx:'')); offer(r) }
+    else if(ev==='start'){ ann={}; annKey=''; var s=r.steps&&r.steps[0]; speak('Starting route to '+((r.steps[r.steps.length-1]||{}).tx||'').replace(/^Arrive at /,'')+'. '+(s?s.tx:'')); offer(r); voiceCheck() }
     else if(ev==='arrive'){ speak(((r.steps[r.steps.length-1]||{}).tx||'Arrived').replace(/^Arrive at/,'You have arrived at')) }
     else if(ev==='end'){ hush() }
     else if(ev==='track'){ if(p){ if(lastP){ var dt=(Date.now()-lastP.t)/1000; if(dt>0.5&&dt<20) lastSpd=lastSpd*0.6+hav(lastP.la,lastP.lo,p.lat,p.lon)/dt*0.4 } lastP={la:p.lat,lo:p.lon,t:Date.now()}; altNow(p.lat,p.lon) }
@@ -170,7 +174,7 @@
       (r.gates||[]).some(function(g){ var ah=g.at-r.prog; if(ah>-30&&ah<2000){ ex.push('🚧 Gate '+(ah>20?'in '+dTxt(ah):'here')); return true } return false });
       if(altTxt) ex.push('Elevation '+altTxt.replace(' (terrain data)',''));
       if(ex.length&&nh){ var sv=document.createElement('div'); sv.className='nsv'; sv.textContent=ex.join(' · '); nh.parentNode.insertBefore(sv,nh.nextSibling) } }
-    if(saving&&nh){ var sp=document.createElement('div'); sp.className='nsv'; sp.textContent='💾 Saving route map '+saving.pct+'%'; nh.parentNode.insertBefore(sp,nh.nextSibling) } };
+    if(saving&&nh){ var sp=document.createElement('div'); sp.className='nsv'; sp.textContent='📦 Saving route for no signal · '+saving.pct+'%'; nh.parentNode.insertBefore(sp,nh.nextSibling) } };
   document.getElementById('navp').addEventListener('click',function(e){ var b=e.target.closest&&e.target.closest('button[data-x=voice]'); if(!b) return; e.stopPropagation(); voiceOn=!voiceOn; ls('aw-voice',voiceOn?'1':'0'); if(!voiceOn) hush(); else speak('Voice directions on'); window.__nav.panel() },true);
 
   // ============ 6. Smoke forecast (with the Fires layer) ============
@@ -224,15 +228,19 @@
   var NM=null; function loadNames(){ if(NM) return NM; var urls=window.__off&&window.__off.names?window.__off.names():[];
     NM=Promise.all(urls.map(function(u){ return (window.caches?caches.match(u):Promise.resolve(null)).then(function(r){ return r?r.json():null }).catch(function(){ return null }) })).then(function(L2){ var out=[], seen={};
       L2.forEach(function(j){ (j&&j.features||[]).forEach(function(f){ var p=f.properties||{}, n=p.GEOGRAPHICAL_NAME, la=+p.LATITUDE, lo=+p.LONGITUDE; if(!n||!isFinite(la)) return; var k=n+la.toFixed(3); if(seen[k]) return; seen[k]=1; out.push({n:n,t:String(p.FEATURE_TYPE||'Place').replace(/\s*\(\d+\)$/,''),c:p.FEATURE_CATEGORY||'',lat:la,lon:lo}) }) });
-      if(!out.length) NM=null; return out }); return NM }
+      /* all of BC: place names and rec sites from the offline download */
+      return (window.caches?caches.match('data/bcnames.json'):Promise.resolve(null)).then(function(r){ return r?r.json():null }).catch(function(){ return null }).then(function(j){
+        if(j&&j.p) j.p.forEach(function(x){ var n=x[0], la=x[2]/1e4, lo=x[3]/1e4, k=n+la.toFixed(3); if(seen[k]) return; seen[k]=1; var t=j.ty[x[1]]||'Place'; out.push({n:n,t:t,c:/Rec /.test(t)?'Recreation':'',lat:la,lon:lo}) });
+        if(!out.length) NM=null; return out }) }); return NM }
   window.__offNames=function(q){ q=String(q||'').toLowerCase(); return loadNames().then(function(all){ var m=A.me&&A.me()||{lat:0,lon:0};
-    return all.filter(function(x){ return x.n.toLowerCase().indexOf(q)>=0 }).sort(function(a,b){ var sa=a.n.toLowerCase().indexOf(q)===0?0:1, sb=b.n.toLowerCase().indexOf(q)===0?0:1; return sa-sb||hav(m.lat,m.lon,a.lat,a.lon)-hav(m.lat,m.lon,b.lat,b.lon) }).slice(0,20).map(function(x){
-      var w=/water|lake|river|creek/i.test(x.c+x.t), mt=/Mountain|Peak|Ridge|Range/i.test(x.t), town=/Populat|Municipal|City|Town|Village|Community/i.test(x.c+x.t);
-      return {n:x.n,t:x.t+' · saved offline',lat:x.lat,lon:x.lon,ic:w?'💧':mt?'⛰':town?'🏘':'📍',bg:w?'#e0f7fa':mt?'#eceff1':town?'#e8f0fe':'#f1f3f4',z:town?12:13} }) }) };
+    var rk=function(x){ var n=x.n.toLowerCase(), t=x.c+' '+x.t; return (n===q?0:n.indexOf(q)===0?2:4)+(/Populat|Municipal|City|Town|Village|Community|District Municipality/i.test(t)?0:1) };
+    return all.filter(function(x){ return x.n.toLowerCase().indexOf(q)>=0 }).sort(function(a,b){ return rk(a)-rk(b)||hav(m.lat,m.lon,a.lat,a.lon)-hav(m.lat,m.lon,b.lat,b.lon) }).slice(0,20).map(function(x){
+      var rc=/^Rec /.test(x.t), w=!rc&&/water|lake|river|creek/i.test(x.c+x.t), mt=/Mountain|Peak|Ridge|Range/i.test(x.t), town=/Populat|Municipal|City|Town|Village|Community/i.test(x.c+x.t);
+      return {n:x.n,t:x.t+' · saved offline',lat:x.lat,lon:x.lon,ic:rc?'🏕':w?'💧':mt?'⛰':town?'🏘':'📍',bg:rc?'#e8f5e9':w?'#e0f7fa':mt?'#eceff1':town?'#e8f0fe':'#f1f3f4',z:town?12:13} }) }) };
   addEventListener('online',function(){ NM=null });
   // ---------- Settings ▸ Directions & safety ----------
   (function(){ var after=document.getElementById('rfolder'); if(!after||document.getElementById('dirfolder')) return; var f=document.createElement('details'); f.className='folder'; f.id='dirfolder';
-    var R=[['aw-voice','Spoken directions'],['aw-steep','Steep hill warnings'],['aw-offer','Offer to save map on low-service routes'],['aw-gauges','River gauges (with Creeks)']];
+    var R=[['aw-voice','Spoken directions'],['aw-steep','Steep hill warnings'],['aw-offer','Save routes for no signal (with saved maps)'],['aw-gauges','River gauges (with Creeks)']];
     f.innerHTML='<summary>Directions &amp; safety</summary>'+R.map(function(r){ return '<label class="setrow">'+r[1]+'<select data-k="'+r[0]+'"><option value="1">On</option><option value="0">Off</option></select></label>' }).join('')+'<div class="fhelp">Gates, gas, help and other map places are in Map places (OpenStreetMap). Smoke is under Weather, fire &amp; lightning.</div>';
     after.parentNode.insertBefore(f,after.nextSibling);
     [].forEach.call(f.querySelectorAll('select'),function(sl){ var k=sl.getAttribute('data-k'); sl.value=ls(k)==='0'?'0':'1'; sl.onchange=function(){ ls(k,sl.value); if(k==='aw-voice'){ voiceOn=sl.value==='1'; if(!voiceOn) hush() } if(k==='aw-gauges'){ gKey=''; gauges() } if(window.__nav&&window.__nav.panel) window.__nav.panel() } });
